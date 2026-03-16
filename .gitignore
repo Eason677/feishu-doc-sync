@@ -1,0 +1,31 @@
+# Secrets and local env
+.env
+.env.*
+*.secrets*
+*.pem
+*.key
+*.pfx
+
+# Python cache/runtime
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.tmp
+
+# Local input/output artifacts
+*.docx
+*.pdf
+*.pptx
+*.xlsx
+*.zip
+
+# Feishu sync runtime state/report
+**/.feishu_sync_state.json
+**/.feishu_sync_state.json.tmp
+**/.feishu_sync_reports/
+
+# Local scratch/test
+workspace/
+_tmp/
+_feishu_sync_test/
