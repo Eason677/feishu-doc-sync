@@ -233,7 +233,16 @@ class FeishuClient:
 
         raise FeishuSyncError(f"API {path} failed after retries.")
 
-    def authenticate(self) -> None:
+    def authenticate(self, auth_mode: str, user_access_token: Optional[str] = None) -> None:
+        if auth_mode == "user":
+            token = (user_access_token or "").strip()
+            if not token:
+                raise FeishuSyncError(
+                    "Missing user access token. Set FEISHU_USER_ACCESS_TOKEN or pass --user-access-token."
+                )
+            self.access_token = token
+            return
+
         url = self.api_host.rstrip("/") + "/open-apis/auth/v3/tenant_access_token/internal"
         for attempt in range(max(0, self.retries) + 1):
             try:
@@ -261,7 +270,6 @@ class FeishuClient:
             raise FeishuSyncError(f"Auth failed: code={code}, msg={msg}")
 
         raise FeishuSyncError("Auth failed after retries.")
-
     def get_root_folder_token(self) -> str:
         data = self._api_json("GET", "/open-apis/drive/explorer/v2/root_folder/meta")
         token = data.get("token")
@@ -406,6 +414,13 @@ class FeishuClient:
 
     def delete_uploaded_file(self, file_token: str) -> None:
         self._api_json("DELETE", f"/open-apis/drive/v1/files/{file_token}?type=file")
+
+
+def _normalize_auth_mode(value: str) -> str:
+    mode = (value or "").strip().lower()
+    if mode in {"user", "app"}:
+        return mode
+    raise FeishuSyncError(f"Invalid --auth-mode value: {value}. Allowed: user, app.")
 
 
 class FolderResolver:
@@ -577,14 +592,29 @@ def _parse_args() -> argparse.Namespace:
         help="Keep uploaded source file in Feishu after import (default: delete it).",
     )
     parser.add_argument(
+        "--auth-mode",
+        choices=["user", "app"],
+        default=(os.getenv("FEISHU_AUTH_MODE") or "user"),
+        help="Auth mode. Default: user (FEISHU_AUTH_MODE can override).",
+    )
+    parser.add_argument(
+        "--user-access-token",
+        default=(
+            os.getenv("FEISHU_USER_ACCESS_TOKEN")
+            or os.getenv("LARK_USER_ACCESS_TOKEN")
+            or os.getenv("FEISHU_ACCESS_TOKEN")
+        ),
+        help="User access token for --auth-mode user.",
+    )
+    parser.add_argument(
         "--app-id",
         default=os.getenv("FEISHU_APP_ID") or os.getenv("LARK_APP_ID"),
-        help="Feishu app_id (or FEISHU_APP_ID env).",
+        help="Feishu app_id for --auth-mode app (or FEISHU_APP_ID env).",
     )
     parser.add_argument(
         "--app-secret",
         default=os.getenv("FEISHU_APP_SECRET") or os.getenv("LARK_APP_SECRET"),
-        help="Feishu app_secret (or FEISHU_APP_SECRET env).",
+        help="Feishu app_secret for --auth-mode app (or FEISHU_APP_SECRET env).",
     )
     parser.add_argument(
         "--api-host",
@@ -602,12 +632,30 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    auth_mode = (args.auth_mode or "user").strip().lower()
     source_dir = Path(args.source_dir).expanduser().resolve()
     if not source_dir.is_dir():
         print(f"ERROR: source directory not found: {source_dir}")
         return 2
-    if not args.app_id or not args.app_secret:
-        print("ERROR: missing app credentials. Set FEISHU_APP_ID/FEISHU_APP_SECRET or pass args.")
+
+    try:
+        auth_mode = _normalize_auth_mode(auth_mode)
+    except FeishuSyncError as exc:
+        print(f"ERROR: {exc}")
+        return 2
+
+    if auth_mode == "user":
+        if not (args.user_access_token or "").strip():
+            print(
+                "ERROR: missing user token. Set FEISHU_USER_ACCESS_TOKEN "
+                "or pass --user-access-token."
+            )
+            return 2
+    elif not args.app_id or not args.app_secret:
+        print(
+            "ERROR: missing app credentials for app mode. "
+            "Set FEISHU_APP_ID/FEISHU_APP_SECRET or pass --app-id/--app-secret."
+        )
         return 2
 
     state_path = (
@@ -643,7 +691,7 @@ def main() -> int:
 
     try:
         _log("Authenticating...", args.verbose)
-        client.authenticate()
+        client.authenticate(auth_mode=auth_mode, user_access_token=args.user_access_token)
         base_folder_token = (
             _parse_folder_token(args.target_folder)
             if args.target_folder
@@ -659,6 +707,7 @@ def main() -> int:
     if args.preflight_only:
         result = {
             "status": "preflight_ok",
+            "auth_mode": auth_mode,
             "source_dir": str(source_dir),
             "base_folder_token": base_folder_token,
             "checked_at": _utc_now_iso(),
@@ -859,6 +908,7 @@ def main() -> int:
         "run_at": _utc_now_iso(),
         "source_dir": str(source_dir),
         "base_folder_token": base_folder_token,
+        "auth_mode": auth_mode,
         "options": {
             "recursive": args.recursive,
             "project_name": project_name,

@@ -28,16 +28,16 @@ Supported file types:
 ## Requirements
 
 - Python 3.10+
-- Feishu self-built app (tenant access)
+- User mode (default): a valid `user_access_token`
+- App mode (optional): Feishu self-built app credentials
 - Recommended scope: `drive:drive`
 
 ## Quick Start
 
-1. Set credentials in environment variables (do not commit secrets):
+1. Set user token in environment variables (default mode is `user`):
 
 ```powershell
-setx FEISHU_APP_ID "cli_xxx"
-setx FEISHU_APP_SECRET "xxx"
+setx FEISHU_USER_ACCESS_TOKEN "u-xxx"
 ```
 
 2. Reopen terminal, run preflight:
@@ -56,10 +56,21 @@ python .\scripts\feishu_sync_folder.py `
   --name-template "{stem}"
 ```
 
+4. If you want app identity upload, switch auth mode explicitly:
+
+```powershell
+setx FEISHU_APP_ID "cli_xxx"
+setx FEISHU_APP_SECRET "xxx"
+python .\scripts\feishu_sync_folder.py --source-dir "D:\docs" --auth-mode app
+```
+
 ## Common Parameters
 
 - `--source-dir`: local source folder (required)
 - `--target-folder`: Feishu folder token/url (default: root)
+- `--auth-mode user|app`: auth mode (default: `user`)
+- `--user-access-token`: token used in user mode
+- `--app-id` / `--app-secret`: credentials used in app mode
 - `--recursive / --no-recursive`: scan recursively or not
 - `--folder-template`: target folder strategy
 - `--name-template`: document naming strategy
@@ -98,6 +109,12 @@ Use `scripts/feishu_import_local_docx.py` for one-off imports:
 
 ```powershell
 python .\scripts\feishu_import_local_docx.py --file "D:\docs\a.docx"
+```
+
+Switch to app mode when needed:
+
+```powershell
+python .\scripts\feishu_import_local_docx.py --file "D:\docs\a.docx" --auth-mode app
 ```
 
 ## Security and Sanitization

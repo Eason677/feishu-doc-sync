@@ -212,6 +212,13 @@ def _tenant_token(
     return token
 
 
+def _normalize_auth_mode(value: str) -> str:
+    mode = (value or "").strip().lower()
+    if mode in {"user", "app"}:
+        return mode
+    raise FeishuApiError(f"Invalid auth mode: {value}. Allowed: user, app.")
+
+
 def _get_root_folder(
     api_host: str,
     access_token: str,
@@ -332,14 +339,29 @@ def _args() -> argparse.Namespace:
         help="Target folder URL/token. If omitted, imports into your root folder.",
     )
     parser.add_argument(
+        "--auth-mode",
+        choices=["user", "app"],
+        default=(os.getenv("FEISHU_AUTH_MODE") or "user"),
+        help="Auth mode. Default: user (FEISHU_AUTH_MODE can override).",
+    )
+    parser.add_argument(
+        "--user-access-token",
+        default=(
+            os.getenv("FEISHU_USER_ACCESS_TOKEN")
+            or os.getenv("LARK_USER_ACCESS_TOKEN")
+            or os.getenv("FEISHU_ACCESS_TOKEN")
+        ),
+        help="User access token for --auth-mode user.",
+    )
+    parser.add_argument(
         "--app-id",
         default=os.getenv("FEISHU_APP_ID") or os.getenv("LARK_APP_ID"),
-        help="Feishu app_id. Defaults to FEISHU_APP_ID/LARK_APP_ID",
+        help="Feishu app_id for --auth-mode app. Defaults to FEISHU_APP_ID/LARK_APP_ID",
     )
     parser.add_argument(
         "--app-secret",
         default=os.getenv("FEISHU_APP_SECRET") or os.getenv("LARK_APP_SECRET"),
-        help="Feishu app_secret. Defaults to FEISHU_APP_SECRET/LARK_APP_SECRET",
+        help="Feishu app_secret for --auth-mode app. Defaults to FEISHU_APP_SECRET/LARK_APP_SECRET",
     )
     parser.add_argument(
         "--api-host",
@@ -375,6 +397,7 @@ def _args() -> argparse.Namespace:
 
 def main() -> int:
     args = _args()
+    auth_mode = (args.auth_mode or "user").strip().lower()
     file_path = Path(args.file).expanduser().resolve()
     if not file_path.is_file():
         print(f"ERROR: file not found: {file_path}")
@@ -389,18 +412,30 @@ def main() -> int:
         print("ERROR: file is empty.")
         return 2
 
-    if not args.app_id or not args.app_secret:
-        print("ERROR: missing app credentials. Set FEISHU_APP_ID/FEISHU_APP_SECRET.")
-        return 2
-
     try:
-        access_token = _tenant_token(
-            args.api_host,
-            args.app_id,
-            args.app_secret,
-            retries=args.retries,
-            retry_backoff=args.retry_backoff,
-        )
+        auth_mode = _normalize_auth_mode(auth_mode)
+        if auth_mode == "user":
+            access_token = (args.user_access_token or "").strip()
+            if not access_token:
+                print(
+                    "ERROR: missing user token. Set FEISHU_USER_ACCESS_TOKEN "
+                    "or pass --user-access-token."
+                )
+                return 2
+        else:
+            if not args.app_id or not args.app_secret:
+                print(
+                    "ERROR: missing app credentials. Set FEISHU_APP_ID/FEISHU_APP_SECRET "
+                    "or pass --app-id/--app-secret."
+                )
+                return 2
+            access_token = _tenant_token(
+                args.api_host,
+                args.app_id,
+                args.app_secret,
+                retries=args.retries,
+                retry_backoff=args.retry_backoff,
+            )
         target_folder = (
             _parse_folder_token(args.target_folder)
             if args.target_folder
@@ -443,6 +478,7 @@ def main() -> int:
 
     summary = {
         "status": "success",
+        "auth_mode": auth_mode,
         "file": str(file_path),
         "target_folder_token": target_folder,
         "upload_file_token": upload_token,
@@ -454,6 +490,7 @@ def main() -> int:
         return 0
 
     print("Import succeeded.")
+    print(f"auth_mode: {auth_mode}")
     print(f"file: {file_path}")
     print(f"target_folder_token: {target_folder}")
     print(f"upload_file_token: {upload_token}")

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- Added dual auth mode for both sync scripts with default `user` mode:
+  - `--auth-mode user|app` (default: `user`)
+  - `--user-access-token` (and env fallbacks)
+  - `--app-id` / `--app-secret` now apply to `app` mode only
+- Updated output payload to include `auth_mode` for easier troubleshooting.
+- Updated `README.md` quick start to user-first workflow, with explicit app-mode examples.
+
 ## [0.1.0] - 2026-03-16
 
 ### Added
@@ -26,4 +36,3 @@ All notable changes to this project will be documented in this file.
 ### Notes
 - This release targets personal/private repository usage.
 - Cross-tenant direct document copy may be restricted by Feishu permissions.
-
